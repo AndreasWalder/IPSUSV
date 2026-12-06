@@ -49,15 +49,28 @@ class USV extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->RegisterMessage(0, IPS_KERNELSTARTED);
+        $this->RegisterMessage(0, IPS_KERNELSHUTDOWN);
         $this->SetBuffer('Session', json_encode($this->emptySession(), JSON_THROW_ON_ERROR));
         $this->SetValue('CommunicationOK', false);
         $this->SetValue('StatusText', 'Noch keine aktuellen Daten');
         $this->SetValue('LastError', '');
         $this->SetBuffer('Snapshot', '{}');
         $active = $this->ReadPropertyBoolean('Active');
-        $this->SetTimerInterval('Poll', $active ? 500 : 0);
+        $this->SetTimerInterval('Poll', $active && IPS_GetKernelRunlevel() === KR_READY ? 500 : 0);
         $this->SetStatus(104);
         $this->SetSummary($this->ReadPropertyString('Model') . ' · USB/Serial · PI01');
+    }
+
+    public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
+    {
+        if ($SenderID !== 0) return;
+        if ($Message === IPS_KERNELSTARTED) {
+            $this->SetTimerInterval('Poll', $this->ReadPropertyBoolean('Active') ? 500 : 0);
+        } elseif ($Message === IPS_KERNELSHUTDOWN) {
+            $this->SetTimerInterval('Poll', 0);
+            $this->SetValue('CommunicationOK', false);
+        }
     }
 
     private function emptySession(): array
@@ -89,7 +102,7 @@ class USV extends IPSModule
 
     public function Tick(): void
     {
-        if (!$this->ReadPropertyBoolean('Active')) return;
+        if (!$this->ReadPropertyBoolean('Active') || IPS_GetKernelRunlevel() !== KR_READY) return;
         $lock = 'IPSUSV.' . $this->InstanceID;
         if (!IPS_SemaphoreEnter($lock, 1000)) return;
         $command = ''; $generation = '';
@@ -132,7 +145,7 @@ class USV extends IPSModule
 
     public function ReceiveData($JSONString)
     {
-        if (!$this->ReadPropertyBoolean('Active')) return;
+        if (!$this->ReadPropertyBoolean('Active') || IPS_GetKernelRunlevel() !== KR_READY) return;
         $data = json_decode($JSONString, true);
         if (!is_array($data) || ($data['DataID'] ?? '') !== '{018EF6B5-AB94-40C6-AA53-46943E824ACF}'
             || !is_string($data['Buffer'] ?? null)) return;
@@ -194,7 +207,7 @@ class USV extends IPSModule
     public function GetSnapshot(): string
     {
         $snapshot = json_decode($this->GetBuffer('Snapshot'), true) ?: [];
-        $fresh = $this->ReadPropertyBoolean('Active') && $this->HasActiveParent()
+        $fresh = IPS_GetKernelRunlevel() === KR_READY && $this->ReadPropertyBoolean('Active') && $this->HasActiveParent()
             && $this->GetValue('CommunicationOK')
             && time() - (int)($snapshot['observedAt'] ?? 0) <= $this->MaxAgeSeconds();
         return json_encode(['provider'=>'IPSUSV', 'model'=>$this->ReadPropertyString('Model'),

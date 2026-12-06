@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+define('KR_READY', 1);
+define('IPS_KERNELSTARTED', 2);
+define('IPS_KERNELSHUTDOWN', 3);
+$GLOBALS['runlevel'] = KR_READY;
+function IPS_GetKernelRunlevel(): int { return $GLOBALS['runlevel']; }
+
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function fails(callable $fn, string $message): void {
     try { $fn(); } catch (Throwable $e) { return; }
@@ -34,6 +40,7 @@ class IPSModule
     public function RegisterTimer($n, $v, $script) { $this->timers[$n] = $v; }
     public function SetTimerInterval($n, $v) { $this->timers[$n] = $v; }
     public function ConnectParent($id) {}
+    public function RegisterMessage(...$args) {}
     public function RegisterVariableBoolean($n, ...$args) { $this->values[$n] = false; $this->types[$n]='boolean'; }
     public function RegisterVariableInteger($n, ...$args) { $this->values[$n] = 0; $this->types[$n]='integer'; }
     public function RegisterVariableFloat($n, ...$args) { $this->values[$n] = 0.0; $this->types[$n]='double'; }
@@ -114,4 +121,11 @@ $module->properties['Active']=false; $module->ApplyChanges();
 check(!json_decode($module->GetSnapshot(),true)['current'], 'Deactivation revokes a previously valid snapshot');
 $form=json_decode($module->GetConfigurationForm(),true,32,JSON_THROW_ON_ERROR);
 check(count($form['status'])===3, 'Configuration form is valid JSON');
+$module->properties['Active']=true; $GLOBALS['runlevel']=0; $module->ApplyChanges();
+$count=count($module->sent); $module->Tick();
+check($module->timers['Poll']===0 && count($module->sent)===$count, 'No polling before kernel startup');
+$GLOBALS['runlevel']=KR_READY; $module->MessageSink(0,0,IPS_KERNELSTARTED,[]);
+check($module->timers['Poll']===500, 'Kernel startup activates enabled polling');
+$module->MessageSink(0,0,IPS_KERNELSHUTDOWN,[]);
+check($module->timers['Poll']===0 && !$module->values['CommunicationOK'], 'Shutdown stops polling and revokes freshness');
 echo "USV protocol and polling tests passed.\n";
