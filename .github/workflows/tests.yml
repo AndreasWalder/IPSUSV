@@ -1,0 +1,15 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax
+        run: find USV tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Protocol and polling
+        run: php tests/test_usv.php
+      - name: Manifest JSON
+        run: python3 -c "import json; [json.load(open(p)) for p in ['library.json', 'USV/module.json']]"

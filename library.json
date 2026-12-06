@@ -1,0 +1,10 @@
+{
+  "id": "{AD2B1966-1C4E-43AB-973A-453685E68C86}",
+  "name": "IPSUSV",
+  "author": "Andreas Walder",
+  "url": "https://github.com/AndreasWalder/IPSUSV",
+  "version": "0.1",
+  "build": 1,
+  "date": 1796515200,
+  "compatibility": {"version": "6.0"}
+}
