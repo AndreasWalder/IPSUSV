@@ -9,7 +9,7 @@ IP-Symcon-Modul für eine APC / Schneider Electric Easy UPS am USB-Anschluss des
 1. Den zur Easy-UPS-Serie passenden [Schneider USB-Seriell-Treiber](https://www.se.com/us/en/faqs/FAQ000223363/) installieren und die USV mit dem vorgesehenen USB-Kommunikationskabel anschließen.
 2. Im Windows-Geräte-Manager unter **Anschlüsse (COM & LPT)** den zugehörigen COM-Port ermitteln.
 3. In IP-Symcon unter **Modul Control** dieses Repository hinzufügen: `https://github.com/AndreasWalder/IPSUSV`.
-4. Eine Instanz **APC Easy UPS USB** erstellen. Im verbundenen **Serial Port** den COM-Port auswählen und **2400 Baud, 8 Datenbits, keine Parität, 1 Stopbit** einstellen. Die Verbindung öffnen und übernehmen. Falls erforderlich: DTR aktiv, RTS inaktiv.
+4. Unter Hersteller **Andreas Walder** eine Instanz **IPSUSV** erstellen. Im verbundenen **Serial Port** den COM-Port auswählen und **2400 Baud, 8 Datenbits, keine Parität, 1 Stopbit** einstellen. Die Verbindung öffnen und übernehmen. Falls erforderlich: DTR aktiv, RTS inaktiv.
 5. In der USV-Instanz **USV-Abfragen aktivieren** wählen und übernehmen. Mit **Jetzt abfragen**, **Diagnose anzeigen** und dem Debug-Fenster die ersten Antworten prüfen.
 
 Der COM-Port darf jeweils nur von einem Programm geöffnet sein. Für diese direkte Anbindung muss PowerChute den Port freigeben. Diese Version übernimmt **keinen automatischen Server-Shutdown**. Wer einen bestehenden PowerChute-Shutdown verwendet, sollte vor einem Wechsel dessen Ersatz festlegen.

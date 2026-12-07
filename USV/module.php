@@ -238,7 +238,7 @@ class USV extends IPSModule
     {
         return json_encode([
             'elements'=>[
-                ['type'=>'Label', 'caption'=>'APC Easy UPS USB – erste Version, Hardwaretest erforderlich.'],
+                ['type'=>'Label', 'caption'=>'IPSUSV – APC Easy UPS über USB. Erste Version, Hardwaretest erforderlich.'],
                 ['type'=>'CheckBox', 'name'=>'Active', 'caption'=>'USV-Abfragen aktivieren'],
                 ['type'=>'ValidationTextBox', 'name'=>'Model', 'caption'=>'Modell / Anzeigename'],
                 ['type'=>'NumberSpinner', 'name'=>'PollSeconds', 'caption'=>'Abrufpause in Sekunden', 'minimum'=>5, 'maximum'=>300],
