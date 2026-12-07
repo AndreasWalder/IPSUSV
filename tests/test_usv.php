@@ -13,10 +13,22 @@ function fails(callable $fn, string $message): void {
     throw new RuntimeException($message);
 }
 function IPS_VariableProfileExists(string $name): bool { return isset($GLOBALS['profiles'][$name]); }
-function IPS_CreateVariableProfile(string $name, int $type): void { $GLOBALS['profiles'][$name] = $type; }
-function IPS_SetVariableProfileText(...$args): void {}
-function IPS_SetVariableProfileDigits(...$args): void {}
-function IPS_SetVariableProfileAssociation(...$args): void {}
+function IPS_CreateVariableProfile(string $name, int $type): void {
+    $GLOBALS['profiles'][$name] = ['ProfileType'=>$type, 'Associations'=>[], 'StepSize'=>0, 'Prefix'=>'', 'Suffix'=>'', 'Digits'=>0];
+}
+function IPS_GetVariableProfile(string $name): array { return $GLOBALS['profiles'][$name]; }
+function IPS_SetVariableProfileText(string $name, string $prefix, string $suffix): void {
+    $GLOBALS['profiles'][$name]['Prefix']=$prefix; $GLOBALS['profiles'][$name]['Suffix']=$suffix;
+}
+function IPS_SetVariableProfileDigits(string $name, int $digits): void { $GLOBALS['profiles'][$name]['Digits']=$digits; }
+function IPS_SetVariableProfileValues(string $name, float $min, float $max, float $step): void {
+    $GLOBALS['profiles'][$name]['MinValue']=$min; $GLOBALS['profiles'][$name]['MaxValue']=$max; $GLOBALS['profiles'][$name]['StepSize']=$step;
+}
+function IPS_SetVariableProfileAssociation(string $name, float $value, string $label, string $icon, int $color): void {
+    $associations=&$GLOBALS['profiles'][$name]['Associations'];
+    $associations=array_values(array_filter($associations, static fn(array $a): bool => (float)$a['Value']!==$value));
+    if ($label!=='' || $icon!=='') $associations[]=['Value'=>$value, 'Name'=>$label, 'Icon'=>$icon, 'Color'=>$color];
+}
 function IPS_SemaphoreEnter(string $key, int $timeout): bool {
     check(empty($GLOBALS['locks'][$key]), 'No nested I/O lock');
     $GLOBALS['locks'][$key] = true; return true;
@@ -76,7 +88,20 @@ fails(fn()=>IPSUSVProtocol::parse('QBV', '(040.5 03 04 101 00288'), 'Reject impo
 fails(fn()=>IPSUSVProtocol::parse('QBV', '(NAK'), 'Unsupported battery query must not invent values');
 
 $module = new USV();
+foreach ($GLOBALS['profiles'] as $profile) {
+    check($profile['Associations']===[] && $profile['StepSize']>0, 'New measurement profiles render numeric values');
+}
+// Reproduce a live installation of build 2: valid values hidden by the old association.
+$module->values['RuntimeMinutes']=328.0;
+IPS_SetVariableProfileAssociation('IPSUSV.RuntimeMinutes', -1, 'Unbekannt', '', -1);
+IPS_SetVariableProfileValues('IPSUSV.RuntimeMinutes', 0, 0, 0);
 $module->ApplyChanges(); $module->Tick();
+check($GLOBALS['profiles']['IPSUSV.RuntimeMinutes']['Associations']===[]
+    && $GLOBALS['profiles']['IPSUSV.RuntimeMinutes']['StepSize']>0, 'ApplyChanges repairs existing profiles without recreating the instance');
+check($module->values['RuntimeMinutes']===328.0, 'Profile migration preserves the last measured numeric value');
+check($GLOBALS['profiles']['IPSUSV.RuntimeMinutes']['Suffix']===' min'
+    && $GLOBALS['profiles']['IPSUSV.RuntimeMinutes']['Digits']===1
+    && $GLOBALS['profiles']['IPSUSV.BatteryCharge']['Suffix']==='%', 'Numeric profiles retain units and precision');
 check($module->sent === [] && $module->timers['Poll'] === 0, 'Opt-in polling');
 $module->properties['Active'] = true; $module->ApplyChanges();
 $feed = static function(string $frame) use ($module): void {

@@ -25,7 +25,7 @@ Der COM-Port darf jeweils nur von einem Programm geöffnet sein. Für diese dire
 | Auslastung | Von der USV gemeldeter Prozentwert |
 | Scheinleistung | Aus gemeldeter Ausgangsspannung × Ausgangsstrom berechnet; begrenzte Auflösung |
 | Eingangs-/Ausgangswerte | Spannung, Frequenz und Ausgangsstrom |
-| USV-Temperatur | Wenn vom Gerät geliefert; sonst „Unbekannt“ |
+| USV-Temperatur | Wenn vom Gerät geliefert; sonst Rohwert −1 und kein Temperaturwert im Snapshot |
 | Batteriespannung (USV-Rohwert) | Gemeldeter Wert ohne Annahme über Block-/Strangskalierung |
 | Diagnose | Letzter erfolgreicher Abruf und Kommunikationsfehler |
 

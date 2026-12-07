@@ -22,7 +22,17 @@ class USV extends IPSModule
             'ShutdownActive'=>'Abschaltung aktiv'] as $ident=>$name) {
             $this->RegisterVariableBoolean($ident, $name, '', 10);
         }
-        foreach (['BatteryCharge'=>['Batterieladung', '%', 0],
+        $this->ensureMeasurementProfiles();
+        foreach (self::measurements() as $ident=>$spec) {
+            $this->RegisterVariableFloat($ident, $spec[0], 'IPSUSV.' . $ident, 20);
+        }
+        $this->RegisterVariableInteger('LastSuccess', 'Letzter erfolgreicher Abruf', '~UnixTimestamp', 90);
+        $this->RegisterVariableString('LastError', 'Kommunikationsfehler', '', 91);
+    }
+
+    private static function measurements(): array
+    {
+        return ['BatteryCharge'=>['Batterieladung', '%', 0],
             'RuntimeMinutes'=>['Geschaetzte Restlaufzeit', ' min', 1],
             'LoadPercent'=>['Auslastung', '%', 0],
             'OutputVA'=>['Scheinleistung (aus U x I)', ' VA', 1],
@@ -32,23 +42,34 @@ class USV extends IPSModule
             'InputFrequency'=>['Eingangsfrequenz', ' Hz', 1],
             'OutputFrequency'=>['Ausgangsfrequenz', ' Hz', 1],
             'Temperature'=>['USV-Temperatur', ' °C', 1],
-            'BatteryVoltageReported'=>['Batteriespannung (USV-Rohwert)', ' V', 1]] as $ident=>$spec) {
+            'BatteryVoltageReported'=>['Batteriespannung (USV-Rohwert)', ' V', 1]];
+    }
+
+    private function ensureMeasurementProfiles(): void
+    {
+        foreach (self::measurements() as $ident=>$spec) {
             $profile = 'IPSUSV.' . $ident;
             if (!IPS_VariableProfileExists($profile)) {
                 IPS_CreateVariableProfile($profile, 2);
-                IPS_SetVariableProfileText($profile, '', $spec[1]);
-                IPS_SetVariableProfileDigits($profile, $spec[2]);
-                IPS_SetVariableProfileAssociation($profile, -1, 'Unbekannt', '', -1);
             }
-            $this->RegisterVariableFloat($ident, $spec[0], $profile, 20);
+            // The old single association masked every valid numeric reading.
+            // Repair already installed profiles when the instance is reapplied.
+            foreach (IPS_GetVariableProfile($profile)['Associations'] as $association) {
+                if ((float)$association['Value'] === -1.0
+                    && $association['Name'] === 'Unbekannt' && $association['Icon'] === '') {
+                    IPS_SetVariableProfileAssociation($profile, -1, '', '', -1);
+                }
+            }
+            IPS_SetVariableProfileText($profile, '', $spec[1]);
+            IPS_SetVariableProfileDigits($profile, $spec[2]);
+            IPS_SetVariableProfileValues($profile, 0, 0, $spec[2] === 0 ? 1 : 0.1);
         }
-        $this->RegisterVariableInteger('LastSuccess', 'Letzter erfolgreicher Abruf', '~UnixTimestamp', 90);
-        $this->RegisterVariableString('LastError', 'Kommunikationsfehler', '', 91);
     }
 
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->ensureMeasurementProfiles();
         $this->RegisterMessage(0, IPS_KERNELSTARTED);
         $this->RegisterMessage(0, IPS_KERNELSHUTDOWN);
         $this->SetBuffer('Session', json_encode($this->emptySession(), JSON_THROW_ON_ERROR));
