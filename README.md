@@ -14,6 +14,8 @@ IP-Symcon-Modul für eine APC / Schneider Electric Easy UPS am USB-Anschluss des
 
 Der COM-Port darf jeweils nur von einem Programm geöffnet sein. Für diese direkte Anbindung muss PowerChute den Port freigeben. Diese Version übernimmt **keinen automatischen Server-Shutdown**. Wer einen bestehenden PowerChute-Shutdown verwendet, sollte vor einem Wechsel dessen Ersatz festlegen.
 
+**Update auf Build 4:** In Modul Control aktualisieren, anschließend die bestehende IPSUSV-Instanz öffnen und **Übernehmen** wählen. Die Konfigurationsseite und **Diagnose anzeigen** nennen jetzt den geladenen Build (`moduleBuild: 4`). Interne Protokoll- und Batteriekonfigurationsfelder wie `BatteryStringsConfigured` werden ausschließlich im Diagnose-Snapshot geführt; als Symcon-Variablen werden nur die vorgesehenen Messwerte aktualisiert.
+
 ## Werte
 
 | Wert | Bedeutung |

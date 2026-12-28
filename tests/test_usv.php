@@ -121,6 +121,25 @@ $snapshot = json_decode($module->GetSnapshot(), true);
 check($snapshot['current'] && $snapshot['values']['RuntimeMinutes'] === 288, 'Coherent live snapshot');
 check($module->values['StatusText'] === 'Netzbetrieb', 'Correct status label');
 
+// Battery configuration and future protocol metadata have no Symcon variables.
+// Publishing them must not attempt SetValue on their identifiers or abort the cycle.
+$diagnosticValues = $snapshot['values'];
+$diagnosticValues['BatteryCountConfigured'] = 3;
+$diagnosticValues['BatteryStringsConfigured'] = 5;
+$diagnosticValues['VendorDiagnostics'] = ['firmware'=>'test'];
+(new ReflectionMethod(USV::class, 'publish'))->invoke($module, $diagnosticValues);
+foreach (['Protocol', 'Mode', 'BatteryCountConfigured', 'BatteryStringsConfigured', 'VendorDiagnostics'] as $metadata) {
+    check(!array_key_exists($metadata, $module->values), 'No writes to unregistered metadata variable ' . $metadata);
+}
+$published = json_decode($module->GetSnapshot(), true);
+check($published['current'] && $module->values['CommunicationOK'] && $module->status === 102,
+    'Diagnostic-only fields do not interrupt a successful measurement update');
+check($published['values']['BatteryStringsConfigured'] === 5
+    && $module->values['RuntimeMinutes'] === 288.0 && $module->values['BatteryCharge'] === 100.0,
+    'Battery metadata remains available in the snapshot and live readings are published');
+$manifest = json_decode(file_get_contents(__DIR__ . '/../library.json'), true);
+check($published['moduleBuild'] === $manifest['build'], 'Diagnostic build matches the installed library manifest');
+
 // First outage cycle: separate mode and immediate utility bit both indicate battery supply.
 $module->RequestStatus(); $feed("(PI01\r");
 $module->Tick(); $feed(substr($qgs,0,65).'1'.substr($qgs,66)."\r");

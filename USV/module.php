@@ -5,6 +5,8 @@ require_once __DIR__ . '/libs/Protocol.php';
 
 class USV extends IPSModule
 {
+    private const MODULE_BUILD = 4;
+
     public function Create()
     {
         parent::Create();
@@ -16,10 +18,7 @@ class USV extends IPSModule
         $this->ConnectParent('{6DC3D946-0D31-450F-A8C6-C42DB8D7D4F1}');
         $this->RegisterVariableBoolean('CommunicationOK', 'Daten aktuell', '', 1);
         $this->RegisterVariableString('StatusText', 'USV-Status', '', 2);
-        foreach (['OnBattery'=>'Akkubetrieb', 'UtilityFail'=>'Netzausfall',
-            'BatteryLow'=>'Batterie schwach', 'Bypass'=>'Bypass aktiv',
-            'FaultActive'=>'USV-Stoerung', 'TestActive'=>'Batterietest aktiv',
-            'ShutdownActive'=>'Abschaltung aktiv'] as $ident=>$name) {
+        foreach (self::flags() as $ident=>$name) {
             $this->RegisterVariableBoolean($ident, $name, '', 10);
         }
         $this->ensureMeasurementProfiles();
@@ -28,6 +27,14 @@ class USV extends IPSModule
         }
         $this->RegisterVariableInteger('LastSuccess', 'Letzter erfolgreicher Abruf', '~UnixTimestamp', 90);
         $this->RegisterVariableString('LastError', 'Kommunikationsfehler', '', 91);
+    }
+
+    private static function flags(): array
+    {
+        return ['OnBattery'=>'Akkubetrieb', 'UtilityFail'=>'Netzausfall',
+            'BatteryLow'=>'Batterie schwach', 'Bypass'=>'Bypass aktiv',
+            'FaultActive'=>'USV-Stoerung', 'TestActive'=>'Batterietest aktiv',
+            'ShutdownActive'=>'Abschaltung aktiv'];
     }
 
     private static function measurements(): array
@@ -210,11 +217,15 @@ class USV extends IPSModule
 
     private function publish(array $values): void
     {
-        foreach ($values as $ident=>$value) {
-            if (in_array($ident, ['Protocol', 'Mode', 'BatteryCountConfigured', 'BatteryStringsConfigured'], true)) continue;
-            // JSON buffers may decode whole-number floats as integers.
-            $this->SetValue($ident, is_int($value) ? (float)$value : $value);
+        // Publish only variables registered by this module. Protocol metadata,
+        // including BatteryStringsConfigured, stays in the diagnostic snapshot.
+        foreach (self::flags() as $ident=>$name) {
+            if (array_key_exists($ident, $values)) $this->SetValue($ident, (bool)$values[$ident]);
         }
+        foreach (self::measurements() as $ident=>$spec) {
+            if (array_key_exists($ident, $values)) $this->SetValue($ident, (float)$values[$ident]);
+        }
+        if (isset($values['StatusText'])) $this->SetValue('StatusText', (string)$values['StatusText']);
         if (!isset($values['Temperature'])) $this->SetValue('Temperature', -1.0);
         $now = time();
         $this->SetValue('LastSuccess', $now);
@@ -231,7 +242,8 @@ class USV extends IPSModule
         $fresh = IPS_GetKernelRunlevel() === KR_READY && $this->ReadPropertyBoolean('Active') && $this->HasActiveParent()
             && $this->GetValue('CommunicationOK')
             && time() - (int)($snapshot['observedAt'] ?? 0) <= $this->MaxAgeSeconds();
-        return json_encode(['provider'=>'IPSUSV', 'model'=>$this->ReadPropertyString('Model'),
+        return json_encode(['provider'=>'IPSUSV', 'moduleBuild'=>self::MODULE_BUILD,
+            'model'=>$this->ReadPropertyString('Model'),
             'current'=>$fresh, 'maxAgeSeconds'=>$this->MaxAgeSeconds(),
             'observedAt'=>$snapshot['observedAt'] ?? null,
             'values'=>$fresh ? ($snapshot['values'] ?? []) : [],
@@ -259,7 +271,7 @@ class USV extends IPSModule
     {
         return json_encode([
             'elements'=>[
-                ['type'=>'Label', 'caption'=>'IPSUSV – APC Easy UPS über USB. Erste Version, Hardwaretest erforderlich.'],
+                ['type'=>'Label', 'caption'=>'IPSUSV – Build ' . self::MODULE_BUILD . ' – APC Easy UPS über USB.'],
                 ['type'=>'CheckBox', 'name'=>'Active', 'caption'=>'USV-Abfragen aktivieren'],
                 ['type'=>'ValidationTextBox', 'name'=>'Model', 'caption'=>'Modell / Anzeigename'],
                 ['type'=>'NumberSpinner', 'name'=>'PollSeconds', 'caption'=>'Abrufpause in Sekunden', 'minimum'=>5, 'maximum'=>300],
