@@ -5,7 +5,7 @@ require_once __DIR__ . '/libs/Protocol.php';
 
 class USV extends IPSModule
 {
-    private const MODULE_BUILD = 4;
+    private const MODULE_BUILD = 5;
 
     public function Create()
     {
@@ -14,7 +14,7 @@ class USV extends IPSModule
         $this->RegisterPropertyInteger('PollSeconds', 15);
         $this->RegisterPropertyInteger('TimeoutSeconds', 3);
         $this->RegisterPropertyString('Model', 'APC SRVPM1KIL-E');
-        $this->RegisterTimer('Poll', 0, 'USV_Tick($_IPS["TARGET"]);');
+        $this->RegisterTimer('Poll', 0, 'if (IPS_GetKernelRunlevel() === KR_READY && IPS_InstanceExists($_IPS["TARGET"])) { IPS_RequestAction($_IPS["TARGET"], "Poll", 0); }');
         $this->ConnectParent('{6DC3D946-0D31-450F-A8C6-C42DB8D7D4F1}');
         $this->RegisterVariableBoolean('CommunicationOK', 'Daten aktuell', '', 1);
         $this->RegisterVariableString('StatusText', 'USV-Status', '', 2);
@@ -126,6 +126,24 @@ class USV extends IPSModule
         $session = $this->emptySession();
         // Quiet interval discards delayed replies after a timeout/reconnect.
         $session['nextAt'] = microtime(true) + max(5, $this->ReadPropertyInteger('PollSeconds'));
+    }
+
+    /** Core dispatch also works while generated USV_* wrapper functions are unavailable. */
+    public function RequestAction($Ident, $Value)
+    {
+        switch ($Ident) {
+            case 'Poll':
+                $this->Tick();
+                return;
+            case 'RequestStatus':
+                $this->RequestStatus();
+                return;
+            case 'GetSnapshot':
+                echo $this->GetSnapshot();
+                return;
+            default:
+                throw new InvalidArgumentException('Unbekannte IPSUSV-Aktion: ' . $Ident);
+        }
     }
 
     public function Tick(): void
@@ -279,8 +297,8 @@ class USV extends IPSModule
                 ['type'=>'Label', 'caption'=>'Im verbundenen Serial Port den USB-COM-Port mit 2400 Baud, 8 Datenbits, keiner Paritaet, 1 Stopbit einstellen. PowerChute darf diesen Port nicht gleichzeitig verwenden.'],
             ],
             'actions'=>[
-                ['type'=>'Button', 'caption'=>'Jetzt abfragen', 'onClick'=>'USV_RequestStatus($id);'],
-                ['type'=>'Button', 'caption'=>'Diagnose anzeigen', 'onClick'=>'echo USV_GetSnapshot($id);'],
+                ['type'=>'Button', 'caption'=>'Jetzt abfragen', 'onClick'=>'IPS_RequestAction($id, "RequestStatus", 0);'],
+                ['type'=>'Button', 'caption'=>'Diagnose anzeigen', 'onClick'=>'IPS_RequestAction($id, "GetSnapshot", 0);'],
             ],
             'status'=>[
                 ['code'=>102, 'icon'=>'active', 'caption'=>'USV-Daten aktuell'],

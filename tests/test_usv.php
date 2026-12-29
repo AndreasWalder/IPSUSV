@@ -6,6 +6,13 @@ define('IPS_KERNELSTARTED', 2);
 define('IPS_KERNELSHUTDOWN', 3);
 $GLOBALS['runlevel'] = KR_READY;
 function IPS_GetKernelRunlevel(): int { return $GLOBALS['runlevel']; }
+function IPS_InstanceExists(int $id): bool { return isset($GLOBALS['instances'][$id]); }
+function IPS_RequestAction(int $id, string $ident, mixed $value): bool {
+    if (!IPS_InstanceExists($id)) throw new RuntimeException('Instance does not exist');
+    $GLOBALS['coreRequests'][] = [$id, $ident, $value];
+    $GLOBALS['instances'][$id]->RequestAction($ident, $value);
+    return true;
+}
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function fails(callable $fn, string $message): void {
@@ -37,10 +44,10 @@ function IPS_SemaphoreLeave(string $key): void { $GLOBALS['locks'][$key] = false
 class IPSModule
 {
     public int $InstanceID = 1234;
-    public array $properties = [], $values = [], $buffers = [], $timers = [], $sent = [], $types = [];
+    public array $properties = [], $values = [], $buffers = [], $timers = [], $timerScripts = [], $sent = [], $types = [];
     public bool $connected = true, $sendFails = false;
     public int $status = 0;
-    public function __construct() { $this->Create(); }
+    public function __construct() { $GLOBALS['instances'][$this->InstanceID] = $this; $this->Create(); }
     public function Create() {}
     public function ApplyChanges() {}
     public function RegisterPropertyBoolean($n, $v) { $this->properties[$n] ??= $v; }
@@ -49,7 +56,7 @@ class IPSModule
     public function ReadPropertyBoolean($n) { return $this->properties[$n]; }
     public function ReadPropertyInteger($n) { return $this->properties[$n]; }
     public function ReadPropertyString($n) { return $this->properties[$n]; }
-    public function RegisterTimer($n, $v, $script) { $this->timers[$n] = $v; }
+    public function RegisterTimer($n, $v, $script) { $this->timers[$n] = $v; $this->timerScripts[$n] = $script; }
     public function SetTimerInterval($n, $v) { $this->timers[$n] = $v; }
     public function ConnectParent($id) {}
     public function RegisterMessage(...$args) {}
@@ -172,4 +179,48 @@ $GLOBALS['runlevel']=KR_READY; $module->MessageSink(0,0,IPS_KERNELSTARTED,[]);
 check($module->timers['Poll']===500, 'Kernel startup activates enabled polling');
 $module->MessageSink(0,0,IPS_KERNELSHUTDOWN,[]);
 check($module->timers['Poll']===0 && !$module->values['CommunicationOK'], 'Shutdown stops polling and revokes freshness');
-echo "USV protocol and polling tests passed.\n";
+
+// Execute the actual registered timer script without any generated USV_* functions.
+check(!function_exists('USV_Tick') && !function_exists('USV_RequestStatus')
+    && !function_exists('USV_GetSnapshot'), 'Regression setup has no generated module wrappers');
+$timerModule = new USV();
+$timerModule->properties['Active'] = true;
+$timerModule->ApplyChanges();
+$_IPS = ['TARGET'=>$timerModule->InstanceID];
+$requestsBefore = count($GLOBALS['coreRequests'] ?? []);
+$GLOBALS['runlevel'] = 0;
+eval($timerModule->timerScripts['Poll']);
+check(count($GLOBALS['coreRequests'] ?? []) === $requestsBefore && $timerModule->sent === [],
+    'Registered timer is quiet before kernel readiness');
+$GLOBALS['runlevel'] = KR_READY;
+eval($timerModule->timerScripts['Poll']);
+check(count($GLOBALS['coreRequests']) === $requestsBefore + 1
+    && end($GLOBALS['coreRequests'])[1] === 'Poll'
+    && end($timerModule->sent)['Buffer'] === "QPI\r",
+    'Actual timer dispatch starts USB polling without USV_Tick');
+$_IPS['TARGET'] = $timerModule->InstanceID + 1;
+$requestsBefore = count($GLOBALS['coreRequests']);
+eval($timerModule->timerScripts['Poll']);
+check(count($GLOBALS['coreRequests']) === $requestsBefore, 'Queued timer ignores a deleted target instance');
+
+// Execute both real form callbacks through the same core dispatcher.
+$timerForm = json_decode($timerModule->GetConfigurationForm(), true, 32, JSON_THROW_ON_ERROR);
+$id = $timerModule->InstanceID;
+$sentBefore = count($timerModule->sent);
+eval($timerForm['actions'][0]['onClick']);
+check(end($GLOBALS['coreRequests'])[1] === 'RequestStatus'
+    && count($timerModule->sent) === $sentBefore, 'Manual refresh shares the in-flight polling guard');
+ob_start();
+eval($timerForm['actions'][1]['onClick']);
+$diagnosticOutput = ob_get_clean();
+check(json_decode($diagnosticOutput, true, 32, JSON_THROW_ON_ERROR)['moduleBuild'] === $manifest['build'],
+    'Diagnostic button returns JSON without USV_GetSnapshot');
+fails(static fn()=>IPS_RequestAction($id, 'Shutdown', 0), 'Unknown action must be rejected');
+$timerModule->properties['Active'] = false;
+$timerModule->ApplyChanges();
+$_IPS['TARGET'] = $timerModule->InstanceID;
+$sentBefore = count($timerModule->sent);
+eval($timerModule->timerScripts['Poll']);
+check(count($timerModule->sent) === $sentBefore, 'Disabled polling sends nothing through a queued callback');
+
+echo "USV protocol, timer dispatch and polling tests passed.\n";
