@@ -5,7 +5,28 @@ require_once __DIR__ . '/libs/Protocol.php';
 
 class USV extends IPSModule
 {
-    private const MODULE_BUILD = 5;
+
+    public function GetConfigurationForm()
+    {
+        require_once dirname(__DIR__) . '/libs/AWFormStandard.php';
+        return \AWFormStandard202701::render($this->BuildOriginalConfigurationForm(), dirname(__DIR__) . '/library.json', 'USV', 'IPSUSV');
+    }
+
+    /** Explicit UI refresh only; do not apply settings or operate devices. */
+    public function RefreshConfigurationForm(): bool
+    {
+        if (function_exists('IPS_HasChanges') && IPS_HasChanges($this->InstanceID)) {
+            echo 'Es gibt offene Einstellungen. Bitte zuerst Übernehmen.';
+            return false;
+        }
+        if (!method_exists($this, 'ReloadForm')) {
+            echo 'Formularaktualisierung ist in dieser Symcon-Version nicht verfügbar.';
+            return false;
+        }
+        return $this->ReloadForm() !== false;
+    }
+
+    private const MODULE_BUILD = 6;
 
     public function Create()
     {
@@ -285,11 +306,11 @@ class USV extends IPSModule
         $this->Tick();
     }
 
-    public function GetConfigurationForm()
+    private function BuildOriginalConfigurationForm()
     {
         return json_encode([
             'elements'=>[
-                ['type'=>'Label', 'caption'=>'IPSUSV – Build ' . self::MODULE_BUILD . ' – APC Easy UPS über USB.'],
+                ['type'=>'Label', 'caption'=>'APC Easy UPS über USB.'],
                 ['type'=>'CheckBox', 'name'=>'Active', 'caption'=>'USV-Abfragen aktivieren'],
                 ['type'=>'ValidationTextBox', 'name'=>'Model', 'caption'=>'Modell / Anzeigename'],
                 ['type'=>'NumberSpinner', 'name'=>'PollSeconds', 'caption'=>'Abrufpause in Sekunden', 'minimum'=>5, 'maximum'=>300],
